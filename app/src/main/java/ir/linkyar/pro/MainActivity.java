@@ -8,7 +8,9 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.text.*;
+import android.text.TextWatcher;
+import android.text.Editable;
+import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
 import org.json.*;
@@ -115,7 +117,7 @@ public class MainActivity extends Activity {
             if(!l.category.isEmpty())info.addView(txt(l.category,11,PURPLE,true));addWeight(head,info);info.setOnClickListener(v->open(l));
             head.addView(button(l.favorite?"★":"☆",soft,l.favorite?0xffe0a124:muted,()->{l.favorite=!l.favorite;if(!save()){l.favorite=!l.favorite;}render();}));panel.addView(head);gap(panel,12);
             LinearLayout actions=row();addWeight(actions,button("ورود به سایت ↗",PURPLE,Color.WHITE,()->open(l)));space(actions,6);
-            actions.addView(button("کپی",soft,ink,()->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(l.name,l.url));toast("لینک کپی شد");}));space(actions,6);
+            actions.addView(button("کپی",soft,ink,()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(l.name,l.url));toast("لینک کپی شد");}));space(actions,6);
             actions.addView(button("⋮",soft,ink,()->itemMenu(l)));panel.addView(actions);list.addView(panel);gap(list,9);
         }
     }
