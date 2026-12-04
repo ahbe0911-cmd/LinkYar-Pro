@@ -1,0 +1,7 @@
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+app/src/main/assets/Vazirmatn-*.ttf
+app/src/main/assets/OFL.txt
