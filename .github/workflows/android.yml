@@ -1,7 +1,7 @@
-name: Build Android APK
+name: Build LinkYar PRO 2 independent APK
 on:
   push:
-    branches: [main]
+    branches: [upgrade/v2-independent]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,17 +17,44 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Install required Android SDK packages
-        shell: bash
+      - name: Install Android SDK
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - run: bash scripts/fetch-fonts.sh
-      - run: gradle --no-daemon :app:assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk LinkYar-Pro.apk
+      - run: gradle --no-daemon :app:assembleRelease :app:assembleDebug
+      - name: Verify independent package and prepare signing outputs
+        shell: bash
+        env:
+          SIGNING_STORE_B64: ${{ secrets.LINKYAR_V2_KEYSTORE_B64 }}
+          SIGNING_PASSWORD: ${{ secrets.LINKYAR_V2_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p signing-kit preview
+          "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk signing-kit/LinkYar-Pro-v2-unsigned.apk
+          cp "$BT/lib/apksigner.jar" signing-kit/apksigner.jar
+          "$BT/aapt" dump badging signing-kit/LinkYar-Pro-v2-unsigned.apk | grep "package: name='ir.linkyar.pro.v2'"
+          if [ -n "$SIGNING_STORE_B64" ] && [ -n "$SIGNING_PASSWORD" ]; then
+            umask 077
+            KEYSTORE="$(mktemp)"
+            trap 'rm -f "$KEYSTORE"' EXIT
+            printf '%s' "$SIGNING_STORE_B64" | base64 --decode > "$KEYSTORE"
+            "$BT/apksigner" sign --ks "$KEYSTORE" --ks-key-alias linkyar-v2 --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD --out preview/LinkYar-Pro-v2.0.0.apk signing-kit/LinkYar-Pro-v2-unsigned.apk
+          else
+            # A temporary, independently signed preview. For future updates use the same release key.
+            cp app/build/outputs/apk/debug/app-debug.apk preview/LinkYar-Pro-v2.0.0-preview.apk
+          fi
+          "$BT/apksigner" verify --verbose --print-certs preview/*.apk
+          "$BT/aapt" dump badging preview/*.apk | grep "package: name='ir.linkyar.pro.v2'"
       - uses: actions/upload-artifact@v4
         with:
-          name: LinkYar-Pro-APK
-          path: LinkYar-Pro.apk
+          name: LinkYar-Pro-v2-APK
+          path: preview/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LinkYar-Pro-v2-signing-kit
+          path: signing-kit/
           if-no-files-found: error
