@@ -1,0 +1,21 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+ android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+ android:background="@drawable/widget_background" android:orientation="vertical" android:layoutDirection="rtl" android:padding="9dp">
+ <LinearLayout android:id="@+id/widget_header" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:orientation="horizontal">
+  <ImageView android:layout_width="23dp" android:layout_height="23dp" android:src="@drawable/ic_launcher" android:contentDescription="لینک‌یار"/>
+  <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="center_vertical|start" android:paddingStart="7dp" android:text="لینک‌یار PRO" android:textSize="14sp" android:textStyle="bold" android:textColor="#FFFFFF" android:singleLine="true"/>
+  <TextView android:layout_width="30dp" android:layout_height="match_parent" android:text="↗" android:textColor="#D7CCFF" android:gravity="center" android:textSize="18sp"/>
+ </LinearLayout>
+ <LinearLayout android:id="@+id/widget_row_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal" android:background="@drawable/widget_row" android:paddingStart="6dp" android:paddingEnd="6dp">
+  <TextView android:id="@+id/widget_icon_1" android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/widget_dot" android:text="L" android:gravity="center" android:textStyle="bold" android:textColor="#FFFFFF" android:textSize="12sp"/>
+  <TextView android:id="@+id/widget_title_1" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:paddingStart="7dp" android:gravity="center_vertical|start" android:text="لینک‌های منتخب" android:singleLine="true" android:ellipsize="end" android:textColor="#FFFFFF" android:textSize="12sp"/>
+ </LinearLayout>
+ <LinearLayout android:id="@+id/widget_row_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="3dp" android:gravity="center_vertical" android:orientation="horizontal" android:background="@drawable/widget_row" android:paddingStart="6dp" android:paddingEnd="6dp">
+  <TextView android:id="@+id/widget_icon_2" android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/widget_dot" android:text="G" android:gravity="center" android:textStyle="bold" android:textColor="#FFFFFF" android:textSize="12sp"/>
+  <TextView android:id="@+id/widget_title_2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:paddingStart="7dp" android:gravity="center_vertical|start" android:text="دسترسی سریع" android:singleLine="true" android:ellipsize="end" android:textColor="#FFFFFF" android:textSize="12sp"/>
+ </LinearLayout>
+ <LinearLayout android:id="@+id/widget_row_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="3dp" android:gravity="center_vertical" android:orientation="horizontal" android:background="@drawable/widget_row" android:paddingStart="6dp" android:paddingEnd="6dp">
+  <TextView android:id="@+id/widget_icon_3" android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/widget_dot" android:text="＋" android:gravity="center" android:textStyle="bold" android:textColor="#FFFFFF" android:textSize="12sp"/>
+  <TextView android:id="@+id/widget_title_3" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:paddingStart="7dp" android:gravity="center_vertical|start" android:text="افزودن لینک" android:singleLine="true" android:ellipsize="end" android:textColor="#FFFFFF" android:textSize="12sp"/>
+ </LinearLayout>
+</LinearLayout>

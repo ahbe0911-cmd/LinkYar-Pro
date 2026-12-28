@@ -18,7 +18,7 @@ assert '<manifest xmlns:android=' in src
 Path(sys.argv[1]).write_text(src.replace('<manifest xmlns:android=', '<manifest package="ir.linkyar.pro.v2" xmlns:android=',1))
 PY
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/resources.zip"
-"$BT/aapt2" link -I "$PLATFORM" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 23 --target-sdk-version 34 --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" -A app/src/main/assets -o "$OUT/resources.apk" "$OUT/resources.zip"
+"$BT/aapt2" link -I "$PLATFORM" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 23 --target-sdk-version 34 --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --java "$OUT/generated" --custom-package ir.linkyar.pro -A app/src/main/assets -o "$OUT/resources.apk" "$OUT/resources.zip"
 while IFS= read -r aidl; do
   "$BT/aidl" -p"$SDK/platforms/android-35/framework.aidl" -Iapp/src/main/aidl -o"$OUT/generated" "$aidl"
 done < <(find app/src/main/aidl -name '*.aidl' -type f)

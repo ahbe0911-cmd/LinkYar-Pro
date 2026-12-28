@@ -24,6 +24,8 @@ final class Glyph extends Drawable {
         c.translate(b.exactCenterX()-12*scale,b.exactCenterY()-12*scale);c.scale(scale,scale);
         p.setColor(color);p.setStrokeWidth(1.9f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setStyle(Paint.Style.STROKE);
         switch(kind){
+            case "grid":c.drawRoundRect(new RectF(3,3,10,10),1.5f,1.5f,p);c.drawRoundRect(new RectF(14,3,21,10),1.5f,1.5f,p);c.drawRoundRect(new RectF(3,14,10,21),1.5f,1.5f,p);c.drawRoundRect(new RectF(14,14,21,21),1.5f,1.5f,p);break;
+            case "list":for(int y=5;y<=19;y+=7){c.drawLine(8,y,21,y,p);c.drawRoundRect(new RectF(3,y-1.6f,6,y+1.6f),.7f,.7f,p);}break;
             case "more":p.setStyle(Paint.Style.FILL);c.drawCircle(12,5,1.55f,p);c.drawCircle(12,12,1.55f,p);c.drawCircle(12,19,1.55f,p);break;
             case "search":c.drawCircle(10.5f,10.5f,5.9f,p);c.drawLine(15,15,20,20,p);break;
             case "plus":c.drawLine(12,5,12,19,p);c.drawLine(5,12,19,12,p);break;
