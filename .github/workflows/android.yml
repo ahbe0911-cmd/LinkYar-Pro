@@ -14,16 +14,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
       - name: Install Android SDK
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - run: bash scripts/fetch-fonts.sh
-      - run: gradle --no-daemon :app:assembleRelease :app:assembleDebug
+      - run: bash scripts/build-apk-sdk.sh
       - name: Verify independent package and prepare signing outputs
         shell: bash
         env:
@@ -33,7 +30,7 @@ jobs:
           set -euo pipefail
           BT="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p signing-kit preview
-          "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk signing-kit/LinkYar-Pro-v2-unsigned.apk
+          cp build/direct-apk/LinkYar-Pro-v2-unsigned.apk signing-kit/LinkYar-Pro-v2-unsigned.apk
           cp "$BT/lib/apksigner.jar" signing-kit/apksigner.jar
           "$BT/aapt" dump badging signing-kit/LinkYar-Pro-v2-unsigned.apk | grep "package: name='ir.linkyar.pro.v2'"
           if [ -n "$SIGNING_STORE_B64" ] && [ -n "$SIGNING_PASSWORD" ]; then
@@ -44,7 +41,13 @@ jobs:
             "$BT/apksigner" sign --ks "$KEYSTORE" --ks-key-alias linkyar-v2 --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD --out preview/LinkYar-Pro-v2.0.0.apk signing-kit/LinkYar-Pro-v2-unsigned.apk
           else
             # A temporary, independently signed preview. For future updates use the same release key.
-            cp app/build/outputs/apk/debug/app-debug.apk preview/LinkYar-Pro-v2.0.0-preview.apk
+            umask 077
+            PREVIEW_KEY="$RUNNER_TEMP/linkyar-v2-preview.p12"
+            PREVIEW_PASS="$(openssl rand -hex 24)"
+            export PREVIEW_PASS
+            trap 'rm -f "$PREVIEW_KEY"' EXIT
+            keytool -genkeypair -storetype PKCS12 -keystore "$PREVIEW_KEY" -alias preview -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=LinkYar V2 Preview" -storepass:env PREVIEW_PASS -keypass:env PREVIEW_PASS
+            "$BT/apksigner" sign --ks "$PREVIEW_KEY" --ks-key-alias preview --ks-pass env:PREVIEW_PASS --key-pass env:PREVIEW_PASS --out preview/LinkYar-Pro-v2.0.0-preview.apk signing-kit/LinkYar-Pro-v2-unsigned.apk
           fi
           "$BT/apksigner" verify --verbose --print-certs preview/*.apk
           "$BT/aapt" dump badging preview/*.apk | grep "package: name='ir.linkyar.pro.v2'"
