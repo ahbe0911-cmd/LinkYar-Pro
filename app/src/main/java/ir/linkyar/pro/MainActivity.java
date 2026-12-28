@@ -26,7 +26,10 @@ public class MainActivity extends Activity {
     private boolean dark=false, favoritesOnly=false, damaged=false;
     private int sortMode=0;
     private final String[] sortLabels={"جدیدترین","نام (الفبا)","بیشترین استفاده","آخرین استفاده"};
-    private String query="", category="";
+    private String query="";
+    private final android.os.Handler searchHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable searchRender=this::render;
+    private TextView modeButton;
     private LinearLayout root;
     private ListView list;
     private final ArrayList<Link> visible=new ArrayList<>();
@@ -37,6 +40,7 @@ public class MainActivity extends Activity {
     static class Link {
         String id=UUID.randomUUID().toString(), name, url, category="", tags="", notes="";
         boolean favorite, pinned;
+        String searchCache=null;
         long createdAt=System.currentTimeMillis(), lastOpened=0;
         int opens=0;
         Link(String n,String u){name=n;url=u;}
@@ -49,6 +53,7 @@ public class MainActivity extends Activity {
         try {regular=Typeface.createFromAsset(getAssets(),"Vazirmatn-Regular.ttf");bold=Typeface.createFromAsset(getAssets(),"Vazirmatn-Bold.ttf");}
         catch(Exception e){regular=Typeface.DEFAULT;bold=Typeface.DEFAULT_BOLD;}
         dark=getSharedPreferences(STORE,0).getBoolean("dark",(getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES);
+        if(!getSharedPreferences(STORE,0).contains("dark"))getSharedPreferences(STORE,0).edit().putBoolean("dark",dark).apply();
         try {links.addAll(parse(getSharedPreferences(STORE,0).getString("links","[]")));}
         catch(Exception e){damaged=true;toast("اطلاعات قبلی قابل خواندن نیست؛ ابتدا پشتیبان بازیابی کنید.");}
         sortMode=Math.max(0,Math.min(sortLabels.length-1,getSharedPreferences(STORE,0).getInt("sort",0)));
@@ -84,25 +89,56 @@ public class MainActivity extends Activity {
         TextView v=txt(s,13,textColor,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(13),dp(10),dp(13),dp(10));v.setMinHeight(dp(44));v.setBackground(shape(color,12,0));v.setClickable(true);v.setFocusable(true);v.setOnClickListener(w->action.run());return v;
     }
     private void screen(){
+        searchHandler.removeCallbacks(searchRender);
         palette();getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
-        getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        root=column();root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setBackgroundColor(bg);root.setPadding(dp(18),dp(12),dp(18),dp(10));setContentView(root);
-        LinearLayout bar=row();TextView brand=txt("لینک‌یار PRO ۲",23,ink,true);addWeight(bar,brand);
-        bar.addView(button(dark?"☀":"☾",soft,ink,()->{dark=!dark;getSharedPreferences(STORE,0).edit().putBoolean("dark",dark).apply();screen();}));
-        space(bar,8);bar.addView(button("⋮",soft,ink,this::menu));root.addView(bar);gap(root,14);
-        LinearLayout hero=column();GradientDrawable grad=new GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT,new int[]{0xff0a4137,0xff07866c});grad.setCornerRadius(dp(22));hero.setBackground(grad);hero.setPadding(dp(20),dp(18),dp(20),dp(18));
-        hero.addView(txt("فضای شخصی شما",12,0xffd4f5e3,false));hero.addView(txt("دفترچه لینک‌های من",24,Color.WHITE,true));gap(hero,5);
-        hero.addView(txt("همه سایت‌های مهم، به فاصله یک کلیک",13,0xffe4fff1,false));gap(hero,12);
-        count=txt("",15,Color.WHITE,true);hero.addView(count);root.addView(hero);gap(root,14);
-        root.addView(button("＋  افزودن لینک جدید",PURPLE,Color.WHITE,()->edit(null,"")));gap(root,12);
-        EditText search=field("جست‌وجو در نام یا نشانی…",query,false);search.setSingleLine(true);root.addView(search);
-        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=s.toString();render();}public void afterTextChanged(Editable e){}});
-        gap(root,10);LinearLayout filters=row();addWeight(filters,button(favoritesOnly?"★  علاقه‌مندی‌ها":"☆  همه لینک‌ها",favoritesOnly?PURPLE:soft,favoritesOnly?Color.WHITE:ink,()->{favoritesOnly=!favoritesOnly;screen();}));space(filters,8);
-        addWeight(filters,button(category.isEmpty()?"دسته‌بندی ▾":category+" ▾",soft,ink,this::chooseCategory));root.addView(filters);gap(root,10);
-        LinearLayout stats=row();filterLabel=txt("",12,muted,false);addWeight(stats,filterLabel);stats.addView(button(sortLabels[sortMode]+" ▾",soft,ink,this::chooseSort));root.addView(stats);
-        list=new ListView(this);list.setDivider(null);list.setDividerHeight(dp(9));list.setPadding(0,dp(8),0,dp(12));list.setClipToPadding(false);list.setCacheColorHint(Color.TRANSPARENT);list.setItemsCanFocus(true);
-        adapter=new BaseAdapter(){public int getCount(){return visible.size();}public Object getItem(int i){return visible.get(i);}public long getItemId(int i){return i;}public View getView(int i,View old,android.view.ViewGroup parent){return makeCard(visible.get(i));}};
-        list.setAdapter(adapter);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));render();
+        getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        root=column();root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setBackgroundColor(bg);root.setPadding(dp(12),dp(8),dp(12),dp(7));setContentView(root);
+        LinearLayout bar=row();LinearLayout branding=column();branding.addView(txt("لینک‌یار PRO",22,ink,true));count=txt("",11,muted,false);branding.addView(count);addWeight(bar,branding);
+        TextView theme=compactAction(dark?"☀":"☾","تغییر پوسته",ink,()->{dark=!dark;getSharedPreferences(STORE,0).edit().putBoolean("dark",dark).apply();screen();});bar.addView(theme,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        TextView menuButton=compactAction("⋮","تنظیمات",ink,this::menu);bar.addView(menuButton,new LinearLayout.LayoutParams(dp(44),dp(44)));root.addView(bar);gap(root,8);
+        LinearLayout primary=row();addWeight(primary,button("＋ لینک جدید",PURPLE,Color.WHITE,()->edit(null,"")));space(primary,7);
+        addWeight(primary,button("حساب‌های گوگل",soft,ink,()->startActivity(new Intent(this,GoogleAccountsActivity.class))));root.addView(primary);gap(root,7);
+        LinearLayout searchRow=row();EditText search=field("جست‌وجوی لینک…",query,false);search.setMinHeight(dp(44));search.setSingleLine(true);searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(44),1));space(searchRow,5);
+        TextView quick=compactAction("↗","باز کردن نشانی بدون ذخیره",PURPLE,this::openAddress);quick.setBackground(shape(soft,12,0));searchRow.addView(quick,new LinearLayout.LayoutParams(dp(44),dp(44)));root.addView(searchRow);
+        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=s.toString();searchHandler.removeCallbacks(searchRender);searchHandler.postDelayed(searchRender,110);}public void afterTextChanged(Editable e){}});
+        gap(root,6);LinearLayout filters=row();
+        TextView favorites=button(favoritesOnly?"★ منتخب‌ها":"☆ همه لینک‌ها",favoritesOnly?PURPLE:soft,favoritesOnly?Color.WHITE:ink,()->{favoritesOnly=!favoritesOnly;screen();});favorites.setTextSize(12);addWeight(filters,favorites);space(filters,6);
+        TextView sort=button(sortLabels[sortMode]+" ▾",soft,ink,this::chooseSort);sort.setTextSize(12);addWeight(filters,sort);space(filters,6);
+        modeButton=button(modeLabel(),soft,ink,this::chooseMode);modeButton.setTextSize(12);filters.addView(modeButton);root.addView(filters);
+        gap(root,5);filterLabel=txt("",11,muted,false);root.addView(filterLabel);
+        list=new ListView(this);list.setDivider(null);list.setDividerHeight(dp(5));list.setPadding(0,dp(4),0,dp(7));list.setClipToPadding(false);list.setCacheColorHint(Color.TRANSPARENT);list.setItemsCanFocus(true);
+        adapter=new BaseAdapter(){public int getCount(){return visible.size();}public Object getItem(int i){return visible.get(i);}public long getItemId(int i){return i;}public View getView(int i,View old,android.view.ViewGroup parent){LinkCard v=old instanceof LinkCard?(LinkCard)old:new LinkCard();v.bind(visible.get(i));return v;}};
+        list.setAdapter(adapter);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));root.setFocusableInTouchMode(true);root.requestFocus();render();
+    }
+    private TextView compactAction(String label,String desc,int color,Runnable action){
+        TextView t=txt(label,21,color,true);t.setGravity(Gravity.CENTER);t.setContentDescription(desc);t.setClickable(true);t.setFocusable(true);
+        t.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),shape(Color.TRANSPARENT,12,0),shape(Color.WHITE,12,0)));t.setOnClickListener(v->action.run());return t;
+    }
+    private String modeLabel(){return BrowserRoutes.CHROME.equals(BrowserRoutes.mode(this))?"Chrome ▾":"داخلی ▾";}
+    private void chooseMode(){
+        int selected=BrowserRoutes.CHROME.equals(BrowserRoutes.mode(this))?0:1;
+        dialog().setTitle("روش باز کردن لینک").setSingleChoiceItems(new String[]{"Chrome درون‌برنامه‌ای (ورودهای قبلی)","مرورگر داخلی (نشست جدا)"},selected,(d,n)->{
+            BrowserRoutes.prefs(this).edit().putString(BrowserRoutes.MODE,n==0?BrowserRoutes.CHROME:BrowserRoutes.INTERNAL).apply();
+            if(modeButton!=null)modeButton.setText(modeLabel());d.dismiss();
+        }).setNegativeButton("بستن",null).show();
+    }
+    private void openAddress(){
+        EditText addr=field("https://example.com","",true);
+        LinearLayout box=column();box.setPadding(dp(18),dp(8),dp(18),dp(5));box.addView(addr);
+        AlertDialog d=dialog().setTitle("باز کردن نشانی").setView(box).setNegativeButton("انصراف",null).setNeutralButton("چسباندن",null).setPositiveButton("باز کردن",null).create();
+        d.setOnShowListener(v->{
+            d.getButton(-3).setOnClickListener(w->{String pasted=clipboardUrl();if(!pasted.isEmpty())addr.setText(pasted);});
+            d.getButton(-1).setOnClickListener(w->{try{String value=BrowserRoutes.normalize(addr.getText().toString());if(BrowserRoutes.openPreferred(this,value))d.dismiss();}catch(Exception e){addr.setError("نشانی معتبر وارد کنید");}});
+        });d.show();
+    }
+    private String clipboardUrl(){
+        try{
+            android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            if(cm!=null&&cm.hasPrimaryClip()&&cm.getPrimaryClip()!=null&&cm.getPrimaryClip().getItemCount()>0){
+                CharSequence raw=cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                if(raw!=null){String text=raw.toString().trim();java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?i)https?://[^\\s]+").matcher(text);if(m.find())text=m.group();return BrowserRoutes.normalize(text);}
+            }
+        }catch(Exception ignored){}toast("نشانی معتبری در کلیپ‌بورد نیست");return "";
     }
     private EditText field(String hint,String value,boolean url){
         EditText e=new EditText(this);e.setTypeface(regular);e.setTextSize(15);e.setTextColor(ink);e.setHintTextColor(muted);e.setHint(hint);e.setText(value);e.setSingleLine(true);e.setPadding(dp(14),dp(10),dp(14),dp(10));e.setMinHeight(dp(49));e.setBackground(shape(card,13,line));
@@ -116,7 +152,7 @@ public class MainActivity extends Activity {
         return b.toString().trim().replaceAll("\\s+"," ");
     }
     private boolean matches(Link l,String q){
-        if(q.isEmpty())return true;String text=norm(l.name+" "+l.url+" "+l.category+" "+l.tags+" "+l.notes);
+        if(q.isEmpty())return true;if(l.searchCache==null)l.searchCache=norm(l.name+" "+l.url+" "+l.tags+" "+l.notes);String text=l.searchCache;
         for(String word:q.split(" ")){if(text.contains(word))continue;
             if(word.length()<4)return false;
             boolean found=false;for(String candidate:text.split("[^\\p{L}\\p{N}]+"))if(distanceAtMostOne(word,candidate)){found=true;break;}
@@ -130,7 +166,7 @@ public class MainActivity extends Activity {
     }
     private void render(){
         if(list==null)return;count.setText(fa(links.size())+" لینک ذخیره‌شده");visible.clear();String q=norm(query);
-        for(Link l:links)if((!favoritesOnly||l.favorite)&&(category.isEmpty()||category.equals(l.category))&&matches(l,q))visible.add(l);
+        for(Link l:links)if((!favoritesOnly||l.favorite)&&matches(l,q))visible.add(l);
         Collections.sort(visible,(a,b)->{
             int pin=Boolean.compare(b.pinned,a.pinned);if(pin!=0)return pin;
             int fav=Boolean.compare(b.favorite,a.favorite);if(fav!=0)return fav;
@@ -139,54 +175,64 @@ public class MainActivity extends Activity {
             if(sortMode==3)return Long.compare(b.lastOpened,a.lastOpened);
             return Long.compare(b.createdAt,a.createdAt);
         });
-        filterLabel.setText(fa(visible.size())+" مورد در کتابخانه"+(visible.isEmpty()?" • نتیجه‌ای یافت نشد":""));adapter.notifyDataSetChanged();
+        filterLabel.setText(fa(visible.size())+" لینک"+(visible.isEmpty()?(links.isEmpty()?" • از لینک جدید شروع کنید":" • نتیجه‌ای یافت نشد"):""));adapter.notifyDataSetChanged();
     }
     private void chooseSort(){dialog().setTitle("مرتب‌سازی").setSingleChoiceItems(sortLabels,sortMode,(d,n)->{sortMode=n;getSharedPreferences(STORE,0).edit().putInt("sort",n).apply();d.dismiss();screen();}).show();}
-    private View makeCard(Link l){
-        int[] tones={0xff07866c,0xff127f83,0xffbf7039,0xff4b72cb,0xffb34f87};
-        LinearLayout panel=column();panel.setPadding(dp(14),dp(13),dp(14),dp(12));panel.setBackground(shape(card,18,line));
-        LinearLayout head=row();String host=Uri.parse(l.url).getHost();if(host==null)host=l.url;
-        int color=tones[Math.floorMod(host.hashCode(),tones.length)];
-        String mark=host.replaceFirst("(?i)^www\\.","");String initial=mark.isEmpty()?"↗":mark.substring(0,1).toUpperCase(Locale.ROOT);
-        TextView symbol=txt(initial,25,Color.WHITE,true);symbol.setGravity(Gravity.CENTER);symbol.setBackground(shape(color,14,0));head.addView(symbol,new LinearLayout.LayoutParams(dp(48),dp(48)));space(head,12);
-        LinearLayout info=column();TextView name=txt((l.pinned?"◆  ":"")+l.name,17,ink,true);name.setMaxLines(2);info.addView(name);
-        TextView address=txt(host,12,muted,false);address.setTextDirection(View.TEXT_DIRECTION_LTR);address.setMaxLines(1);address.setEllipsize(TextUtils.TruncateAt.END);info.addView(address);
-        if(!l.category.isEmpty())info.addView(txt(l.category,11,PURPLE,true));if(!l.tags.isEmpty()){TextView tag=txt(l.tags,11,muted,false);tag.setMaxLines(1);tag.setEllipsize(TextUtils.TruncateAt.END);info.addView(tag);}
-        addWeight(head,info);info.setOnClickListener(v->open(l));
-        head.addView(button(l.favorite?"★":"☆",soft,l.favorite?0xffe0a124:muted,()->{l.favorite=!l.favorite;if(!save()){l.favorite=!l.favorite;}render();}));panel.addView(head);gap(panel,12);
-        LinearLayout actions=row();addWeight(actions,button("ورود به سایت ↗",PURPLE,Color.WHITE,()->open(l)));space(actions,6);
-        actions.addView(button("کپی",soft,ink,()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(l.name,l.url));toast("لینک کپی شد");}));space(actions,6);
-        actions.addView(button("⋮",soft,ink,()->itemMenu(l)));panel.addView(actions);return panel;
+    private final class LinkCard extends LinearLayout {
+        private final TextView symbol,name,address,fav,more;
+        private Link current;
+        LinkCard(){
+            super(MainActivity.this);setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);setLayoutDirection(View.LAYOUT_DIRECTION_RTL);setPadding(dp(8),dp(5),dp(5),dp(5));setMinimumHeight(dp(62));
+            setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),shape(card,14,line),null));
+            symbol=txt("",17,Color.WHITE,true);symbol.setGravity(Gravity.CENTER);addView(symbol,new LinearLayout.LayoutParams(dp(39),dp(39)));space(this,8);
+            LinearLayout info=column();name=txt("",14,ink,true);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);info.addView(name);
+            address=txt("",11,muted,false);address.setTextDirection(View.TEXT_DIRECTION_LTR);address.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);address.setSingleLine(true);address.setEllipsize(TextUtils.TruncateAt.END);info.addView(address);
+            addWeight(this,info);info.setOnClickListener(v->{if(current!=null)open(current);});
+            fav=compactAction("☆","علاقه‌مندی",muted,()->{if(current!=null){current.favorite=!current.favorite;if(!save())current.favorite=!current.favorite;render();}});addView(fav,new LinearLayout.LayoutParams(dp(43),dp(44)));
+            more=compactAction("⋮","گزینه‌های لینک",muted,()->{if(current!=null)itemMenu(current);});addView(more,new LinearLayout.LayoutParams(dp(40),dp(44)));
+            setOnClickListener(v->{if(current!=null)open(current);});setOnLongClickListener(v->{if(current!=null)itemMenu(current);return true;});
+        }
+        void bind(Link l){
+            current=l;String host=Uri.parse(l.url).getHost();if(host==null)host=l.url;
+            int[] tones={0xff07866c,0xff127f83,0xffa66b3c,0xff4b72cb,0xffa34f87};
+            String mark=host.replaceFirst("(?i)^www\\.","");String initial=mark.isEmpty()?"↗":mark.substring(0,1).toUpperCase(Locale.ROOT);
+            symbol.setText(initial);symbol.setBackground(shape(tones[Math.floorMod(host.hashCode(),tones.length)],11,0));
+            name.setText((l.pinned?"◆ ":"")+l.name);address.setText(l.url.replaceFirst("(?i)^https?://",""));
+            fav.setText(l.favorite?"★":"☆");fav.setTextColor(l.favorite?0xffd99b26:muted);fav.setContentDescription(l.favorite?"برداشتن از علاقه‌مندی‌ها":"افزودن به علاقه‌مندی‌ها");
+            setContentDescription(l.name+"، "+host);more.setContentDescription("گزینه‌های "+l.name);
+        }
     }
-    private String url(String input){
-        String s=input.trim();if(s.isEmpty()||s.matches(".*\\s.*"))throw new IllegalArgumentException("نشانی معتبر وارد کنید");
-        if(!s.matches("(?i)^https?://.*")){if(s.contains("://")||s.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")&&!s.matches("^[a-zA-Z0-9.-]+:[0-9]+(/.*)?$"))throw new IllegalArgumentException("فقط HTTP و HTTPS");s="https://"+s;}
-        Uri u=Uri.parse(s);if(u.getHost()==null||u.getHost().isEmpty()||u.getUserInfo()!=null)throw new IllegalArgumentException("نشانی معتبر وارد کنید");return s;
-    }
+    private String url(String input){return BrowserRoutes.normalize(input);}
     private String urlKey(String value){Uri u=Uri.parse(value);String host=u.getHost();String scheme=u.getScheme();String path=u.getEncodedPath();return (scheme==null?"":scheme.toLowerCase(Locale.ROOT))+"://"+(host==null?"":host.toLowerCase(Locale.ROOT))+(u.getPort()==-1?"":":"+u.getPort())+(path==null||path.isEmpty()?"/":path)+(u.getEncodedQuery()==null?"":"?"+u.getEncodedQuery())+(u.getEncodedFragment()==null?"":"#"+u.getEncodedFragment());}
-    private void open(Link l){try{Intent i=new Intent(Intent.ACTION_VIEW,Uri.parse(url(l.url)));i.addCategory(Intent.CATEGORY_BROWSABLE);startActivity(i);int prev=l.opens;long previous=l.lastOpened;l.opens=prev==Integer.MAX_VALUE?prev:prev+1;l.lastOpened=System.currentTimeMillis();if(!save()){l.opens=prev;l.lastOpened=previous;}render();}catch(Exception e){toast("مرورگر مناسب پیدا نشد");}}
+    private void recordOpen(Link l){
+        int prev=l.opens;long previous=l.lastOpened;l.opens=prev==Integer.MAX_VALUE?prev:prev+1;l.lastOpened=System.currentTimeMillis();if(!save()){l.opens=prev;l.lastOpened=previous;}render();
+    }
+    private void open(Link l){if(BrowserRoutes.openPreferred(this,l.url))recordOpen(l);}
+    private void openChrome(Link l){if(BrowserRoutes.openChrome(this,Uri.parse(l.url)))recordOpen(l);else BrowserRoutes.chromeRequired(this);}
+    private void openInternal(Link l){if(BrowserRoutes.openInternal(this,Uri.parse(l.url)))recordOpen(l);}
+    private void copyLink(Link l){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(l.name,l.url));toast("لینک کپی شد");}
     private void edit(Link existing,String prefill){
         LinearLayout form=column();form.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);form.setPadding(dp(22),dp(12),dp(22),dp(8));
         String suggested="";if(existing==null&&!prefill.isEmpty()){try{String host=Uri.parse(url(prefill)).getHost();if(host!=null)suggested=host;}catch(Exception ignored){}}
-        EditText name=field("نام لینک",existing==null?suggested:existing.name,false), address=field("https://example.com",existing==null?prefill:existing.url,true), cat=field("دسته‌بندی / زیرپوشه",existing==null?"":existing.category,false);
+        EditText name=field("نام لینک",existing==null?suggested:existing.name,false), address=field("https://example.com",existing==null?prefill:existing.url,true);
         EditText tags=field("برچسب‌ها (اختیاری)",existing==null?"":existing.tags,false),notes=field("یادداشت (اختیاری)",existing==null?"":existing.notes,false);notes.setSingleLine(false);notes.setMinLines(2);
-        form.addView(txt("نام",12,muted,true));form.addView(name);gap(form,10);form.addView(txt("نشانی اینترنتی",12,muted,true));form.addView(address);gap(form,10);form.addView(txt("دسته‌بندی",12,muted,true));form.addView(cat);gap(form,10);form.addView(txt("برچسب",12,muted,true));form.addView(tags);gap(form,10);form.addView(txt("یادداشت",12,muted,true));form.addView(notes);
+        form.addView(txt("نام",12,muted,true));form.addView(name);gap(form,10);form.addView(txt("نشانی اینترنتی",12,muted,true));form.addView(address);gap(form,10);form.addView(txt("برچسب",12,muted,true));form.addView(tags);gap(form,10);form.addView(txt("یادداشت",12,muted,true));form.addView(notes);
         ScrollView formScroll=new ScrollView(this);formScroll.addView(form);
         AlertDialog dialog=new AlertDialog.Builder(this,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert).setTitle(existing==null?"افزودن لینک":"ویرایش لینک").setView(formScroll).setNegativeButton("انصراف",null).setPositiveButton("ذخیره",null).create();
         dialog.setOnShowListener(v->{dialog.getButton(-1).setTypeface(bold);dialog.getButton(-2).setTypeface(regular);dialog.getButton(-1).setOnClickListener(w->{
             try{String n=name.getText().toString().trim();if(n.isEmpty())throw new IllegalArgumentException("نام لینک را وارد کنید");String u=url(address.getText().toString());for(Link other:links)if(other!=existing&&urlKey(other.url).equals(urlKey(u)))throw new IllegalArgumentException("این نشانی قبلاً ثبت شده است");
-            Link next=new Link(n,u);next.category=cat.getText().toString().trim();next.tags=tags.getText().toString().trim();next.notes=notes.getText().toString().trim();int pos=existing==null?-1:links.indexOf(existing);
+            Link next=new Link(n,u);next.category=existing==null?"":existing.category;next.tags=tags.getText().toString().trim();next.notes=notes.getText().toString().trim();int pos=existing==null?-1:links.indexOf(existing);
             if(pos>=0){next.id=existing.id;next.favorite=existing.favorite;next.pinned=existing.pinned;next.createdAt=existing.createdAt;next.lastOpened=existing.lastOpened;next.opens=existing.opens;links.set(pos,next);}else links.add(0,next);
-            if(!save()){if(pos>=0)links.set(pos,existing);else links.remove(next);return;}dialog.dismiss();query="";category="";favoritesOnly=false;screen();toast("لینک ذخیره شد");
+            if(!save()){if(pos>=0)links.set(pos,existing);else links.remove(next);return;}dialog.dismiss();query="";favoritesOnly=false;screen();toast("لینک ذخیره شد");
             }catch(Exception e){address.setError(e.getMessage());}
         });});dialog.show();
     }
     private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert);}
-    private void chooseCategory(){TreeSet<String> cats=new TreeSet<>();for(Link l:links)if(!l.category.isEmpty())cats.add(l.category);ArrayList<String> values=new ArrayList<>();values.add("همه دسته‌ها");values.addAll(cats);dialog().setTitle("دسته‌بندی").setItems(values.toArray(new String[0]),(d,n)->{category=n==0?"":values.get(n);screen();}).show();}
-    private void itemMenu(Link l){dialog().setTitle(l.name).setItems(new String[]{"ویرایش","اشتراک‌گذاری",l.pinned?"برداشتن سنجاق":"سنجاق کردن","حذف"},(d,n)->{
-        if(n==0)edit(l,"");if(n==1){Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,l.name+"\n"+l.url);startActivity(Intent.createChooser(i,"اشتراک‌گذاری"));}
-        if(n==2){l.pinned=!l.pinned;if(!save())l.pinned=!l.pinned;render();}
-        if(n==3)dialog().setMessage("این لینک حذف شود؟").setNegativeButton("انصراف",null).setPositiveButton("حذف",(x,y)->{int pos=links.indexOf(l);links.remove(l);if(!save())links.add(pos,l);render();}).show();
+    private void itemMenu(Link l){dialog().setTitle(l.name).setItems(new String[]{"باز کردن با Chrome","باز کردن در مرورگر داخلی","ویرایش","کپی نشانی","اشتراک‌گذاری",l.pinned?"برداشتن سنجاق":"سنجاق کردن","حذف"},(d,n)->{
+        if(n==0)openChrome(l);if(n==1)openInternal(l);if(n==2)edit(l,"");if(n==3)copyLink(l);
+        if(n==4){Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,l.name+"\n"+l.url);startActivity(Intent.createChooser(i,"اشتراک‌گذاری"));}
+        if(n==5){l.pinned=!l.pinned;if(!save())l.pinned=!l.pinned;render();}
+        if(n==6)dialog().setMessage("این لینک حذف شود؟").setNegativeButton("انصراف",null).setPositiveButton("حذف",(x,y)->{int pos=links.indexOf(l);links.remove(l);if(!save())links.add(pos,l);render();}).show();
     }).show();}
     private JSONArray json() throws JSONException{JSONArray a=new JSONArray();for(Link l:links)a.put(l.json());return a;}
     private boolean save(){if(damaged){toast("ابتدا پشتیبان را بازیابی کنید");return false;}try{if(getSharedPreferences(STORE,0).edit().putString("links",json().toString()).commit())return true;}catch(Exception ignored){}toast("ذخیره ناموفق بود");return false;}
@@ -194,11 +240,15 @@ public class MainActivity extends Activity {
         Object o=new JSONTokener(text).nextValue();JSONArray a=o instanceof JSONArray?(JSONArray)o:((JSONObject)o).getJSONArray("links");if(a.length()>20000)throw new IOException("فایل بسیار بزرگ است");ArrayList<Link> result=new ArrayList<>();HashSet<String> ids=new HashSet<>();
         for(int i=0;i<a.length();i++){JSONObject j=a.getJSONObject(i);String n=j.getString("name").trim();if(n.isEmpty())throw new IOException("نام خالی");Link l=new Link(n,url(j.getString("url")));l.category=j.optString("category","");l.favorite=j.optBoolean("favorite",false);l.pinned=j.optBoolean("pinned",false);l.tags=j.optString("tags","");l.notes=j.optString("notes","");l.createdAt=j.optLong("createdAt",0);l.lastOpened=j.optLong("lastOpened",0);l.opens=Math.max(0,j.optInt("opens",0));String id=j.optString("id","");if(!id.isEmpty()&&ids.add(id))l.id=id;else ids.add(l.id);result.add(l);}return result;
     }
-    private void menu(){dialog().setTitle("مدیریت لینک‌یار").setItems(new String[]{"پشتیبان‌گیری","بازیابی پشتیبان","درباره برنامه"},(d,n)->{
-        if(n==0){if(damaged){toast("اطلاعات قابل خواندن نیست");return;}startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"linkyar-v2-backup.json"),EXPORT);}
-        if(n==1)startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),IMPORT);
-        if(n==2){String license="Vazirmatn — SIL Open Font License 1.1";try(InputStream in=getAssets().open("OFL.txt")){license=read(in);}catch(Exception ignored){}dialog().setTitle("لینک‌یار PRO • ۲.۰").setMessage("مدیریت آفلاین لینک‌ها • نسخه مستقل\n\n"+license).setPositiveButton("بستن",null).show();}
+    private void menu(){dialog().setTitle("تنظیمات لینک‌یار").setItems(new String[]{"روش باز کردن لینک‌ها","حساب‌های گوگل","ثبت لینک از کلیپ‌بورد","پشتیبان‌گیری","بازیابی پشتیبان","درباره برنامه"},(d,n)->{
+        if(n==0)chooseMode();
+        if(n==1)startActivity(new Intent(this,GoogleAccountsActivity.class));
+        if(n==2){String value=clipboardUrl();if(!value.isEmpty())edit(null,value);}
+        if(n==3){if(damaged){toast("اطلاعات قابل خواندن نیست");return;}startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"linkyar-v2-backup.json"),EXPORT);}
+        if(n==4)startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),IMPORT);
+        if(n==5){String license="Vazirmatn — SIL Open Font License 1.1";try(InputStream in=getAssets().open("OFL.txt")){license=read(in);}catch(Exception ignored){}dialog().setTitle("لینک‌یار PRO • ۲.۱").setMessage("مدیریت لینک‌ها و مرورگر درون‌برنامه‌ای\nنشست‌های ورود Chrome جدا از مرورگر داخلی نگهداری می‌شوند.\n\n"+license).setPositiveButton("بستن",null).show();}
     }).show();}
+    @Override protected void onDestroy(){searchHandler.removeCallbacks(searchRender);super.onDestroy();}
     private String read(InputStream in)throws IOException{if(in==null)throw new IOException("فایل قابل خواندن نیست");ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>10*1024*1024)throw new IOException("حجم فایل زیاد است");out.write(b,0,n);}return new String(out.toByteArray(),StandardCharsets.UTF_8);}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();
         try{if(request==EXPORT){try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException();out.write(new JSONObject().put("version",2).put("links",json()).toString(2).getBytes(StandardCharsets.UTF_8));}toast("پشتیبان ذخیره شد");}

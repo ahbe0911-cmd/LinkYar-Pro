@@ -4,6 +4,9 @@ SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK required}}"
 BT="$SDK/build-tools/35.0.0"
 PLATFORM="$SDK/platforms/android-35/android.jar"
 OUT="$PWD/build/direct-apk"
+VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p' app/build.gradle)"
+VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName '([^']+)'.*/\1/p" app/build.gradle)"
+[[ "$VERSION_CODE" =~ ^[0-9]+$ && -n "$VERSION_NAME" ]]
 mkdir -p "$OUT/classes" "$OUT/dex"
 # Set the standalone manifest package for aapt2 (AGP applies applicationId automatically).
 python3 - "$OUT/AndroidManifest.xml" <<'PY'
@@ -14,7 +17,7 @@ assert '<manifest xmlns:android=' in src
 Path(sys.argv[1]).write_text(src.replace('<manifest xmlns:android=', '<manifest package="ir.linkyar.pro.v2" xmlns:android=',1))
 PY
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/resources.zip"
-"$BT/aapt2" link -I "$PLATFORM" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 23 --target-sdk-version 34 --version-code 200 --version-name 2.0.0 -A app/src/main/assets -o "$OUT/resources.apk" "$OUT/resources.zip"
+"$BT/aapt2" link -I "$PLATFORM" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 23 --target-sdk-version 34 --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" -A app/src/main/assets -o "$OUT/resources.apk" "$OUT/resources.zip"
 mapfile -t SOURCES < <(find app/src/main/java -name '*.java' -type f)
 javac -encoding UTF-8 -source 17 -target 17 -classpath "$PLATFORM" -d "$OUT/classes" "${SOURCES[@]}"
 mapfile -t CLASSES < <(find "$OUT/classes" -name '*.class' -type f)
